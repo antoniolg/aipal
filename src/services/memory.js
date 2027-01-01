@@ -1,3 +1,5 @@
+const { createLongMemoryProvider } = require('./longmemory');
+
 function createMemoryService(options) {
   const {
     appendMemoryEvent,
@@ -9,6 +11,7 @@ function createMemoryService(options) {
     extractImageTokens,
     extractScheduleOnceTokens,
     imageDir,
+    longMemory: longMemoryOptions,
     memoryCurateEvery,
     memoryPath,
     persistMemory,
@@ -20,6 +23,7 @@ function createMemoryService(options) {
     getMemoryEventsSinceCurate,
     setMemoryEventsSinceCurate,
   } = options;
+  const longMemory = createLongMemoryProvider(longMemoryOptions);
 
   function extractMemoryText(response) {
     const { cleanedText: withoutImages } = extractImageTokens(response || '', imageDir);
@@ -58,6 +62,27 @@ function createMemoryService(options) {
     } catch (err) {
       console.warn('Failed to append memory event:', err);
     }
+    if (longMemory.enabled) {
+      try {
+        await longMemory.ingest({
+          text: event?.text,
+          userId: event?.userId,
+        });
+      } catch (err) {
+        console.warn('Failed to ingest memory into LongMemory:', err);
+      }
+    }
+  }
+
+  async function recallMemory(recallOptions = {}) {
+    return longMemory.recall({
+      mode: recallOptions.mode,
+      text: recallOptions.text,
+    });
+  }
+
+  async function closeLongMemory() {
+    await longMemory.close();
   }
 
   async function buildBootstrapContext(contextOptions = {}) {
@@ -134,8 +159,10 @@ function createMemoryService(options) {
     buildBootstrapContext,
     buildCodexAppThreadInstructions,
     captureMemoryEvent,
+    closeLongMemory,
     extractMemoryText,
     maybeAutoCurateMemory,
+    recallMemory,
   };
 }
 
